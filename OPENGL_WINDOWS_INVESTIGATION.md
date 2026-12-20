@@ -116,3 +116,14 @@ A draft pull request has been opened to expose the dependency/feature integratio
 - https://github.com/PEM001/zed/pull/1
 
 The PR is deliberately marked **Draft** and must not be merged as a finished fix. No GitHub Actions runs or commit status checks were reported for the Zed PR head at the time of this update. The successful Windows compile evidence currently applies to the GPUI renderer/platform checks only, not to the full Zed executable.
+
+
+## Windows Zed CI added
+
+A dedicated Windows 2022 workflow has now been added to the OpenGL investigation branch:
+- Workflow: https://github.com/PEM001/zed/blob/opengl-windows-investigation/.github/workflows/windows-opengl-build.yml
+- It uses the repository-pinned Rust 1.100.0 toolchain and the Windows MSVC target.
+- Before compiling, it inspects the resolved Cargo feature tree and fails if `gpui_platform_windows/d3d11` is enabled or if `opengl` is absent. This guards against the renderer silently selecting D3D11 when the experiment intends to use GL only.
+- It then runs `cargo check --package zed --target x86_64-pc-windows-msvc` for the complete Zed application.
+
+The workflow is configured for pull requests and pushes to this investigation branch. GitHub has not reported a workflow run for the latest commit yet, so the full Zed compile is still **unverified**. The successful GPUI checks remain the only passing Windows compile evidence. This workflow does not claim a working executable or hardware validation.
