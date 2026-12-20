@@ -108,3 +108,11 @@ The Zed investigation branch now points all eight GPUI git dependencies at that 
 - https://github.com/PEM001/zed/tree/opengl-windows-investigation
 
 The Zed-side dependency update has not yet been validated by a Windows Zed build. The GPUI CI run is a compile check, not a runtime test. In particular, OpenGL device monitoring is currently a no-op in the platform vsync monitor and recovery is attempted from the draw path; this still needs runtime validation. The 9500 GT must be confirmed in startup logs as the selected GL adapter before treating the original GPU error as fixed. No installer or tested executable is available yet.
+
+
+## Draft Zed integration PR
+
+A draft pull request has been opened to expose the dependency/feature integration for review and validation:
+- https://github.com/PEM001/zed/pull/1
+
+The PR is deliberately marked **Draft** and must not be merged as a finished fix. No GitHub Actions runs or commit status checks were reported for the Zed PR head at the time of this update. The successful Windows compile evidence currently applies to the GPUI renderer/platform checks only, not to the full Zed executable.
