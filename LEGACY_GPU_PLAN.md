@@ -28,3 +28,16 @@
 
 ## Status
 Investigation only. No renderer code has been changed and no Windows binary has been built or tested in this environment.
+
+
+## Implementation update (2026-12-20)
+
+The first code implementation is now committed, but it has **not yet been compiled or run**:
+
+- GPUI fork branch: https://github.com/PEM001/gpui/tree/warp-fallback
+- GPUI commit: `5f87e5675cc07f8bf4822870874c5341df482bde`
+- Changed files:
+  - `crates/gpui_renderer_d3d11/src/directx_devices.rs`: preserve hardware-first selection; terminate DXGI adapter enumeration cleanly; explicitly call `D3D11CreateDevice` with `D3D_DRIVER_TYPE_WARP` when no hardware adapter passes the existing StructuredBuffer check; check the same required feature on WARP; retrieve the WARP DXGI adapter for the existing presentation path; log the selected renderer.
+  - `crates/gpui_renderer_d3d11/Cargo.toml`: enable the base DXGI interface feature needed for `IDXGIDevice`.
+
+The Zed branch now pins all eight GPUI git dependencies to the fork commit above. This is source-level wiring only. A successful compile, Windows binary, startup, and performance comparison are still outstanding. Do not treat the current commits as a working Zed build until those checks pass.
