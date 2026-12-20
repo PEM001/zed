@@ -71,3 +71,22 @@ A deeper inspection of the exact pinned GPUI fork confirms that this is not a on
 ### Updated implementation decision
 
 Do not wire an experimental renderer into the existing D3D11 window lifecycle by making superficial enum/Cargo changes. That would risk a build that compiles but fails at window creation, presentation, resize, or device recovery. The correct next implementation unit is a separate, opt-in WGPU/GL Windows graphics session with a Win32 raw-handle owner, explicit GL-only adapter selection, and a complete lifecycle adapter. Keep the existing D3D11/WARP path unchanged until that unit passes Windows CI and hardware testing.
+
+## Implementation progress: isolated WGPU/OpenGL groundwork
+
+A separate GPUI branch, `PEM001/gpui:windows-opengl-backend`, is now being used so the earlier D3D11/WARP work remains untouched.
+
+Changes made in that GPUI branch:
+- Enabled WGPU's GLES feature for non-Linux native targets, including Windows.
+- Added an opt-in `opengl` feature to `gpui_platform_windows` that brings in `gpui_renderer_wgpu`.
+- Added an explicit WGPU context constructor that creates a GL-only instance, rejects CPU/software adapters, and logs the selected adapter name and PCI IDs.
+- Added `WgpuRenderer::new_gl`, including sharing the created GL context across additional compatible window surfaces.
+- Added a Windows GitHub Actions compile workflow for the WGPU renderer and Windows platform's opt-in OpenGL feature.
+
+GPUI branch:
+- https://github.com/PEM001/gpui/tree/windows-opengl-backend
+
+Current compile workflow:
+- https://github.com/PEM001/gpui/actions/runs/50588308231
+
+This is real renderer-level code, but it is **not yet a working Windows Zed backend**. The Windows platform still needs its Win32 raw-window-handle owner, graphics-session integration, draw/resize/presentation dispatch, and device-loss lifecycle. The new constructor also needs Windows CI validation before further integration. No downloadable OpenGL Zed build is claimed at this stage.
