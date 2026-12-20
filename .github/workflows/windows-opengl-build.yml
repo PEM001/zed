@@ -62,3 +62,14 @@ jobs:
 
       - name: Compile the complete Zed application
         run: cargo check --package zed --target x86_64-pc-windows-msvc
+
+      - name: Build the Windows Zed executable
+        run: cargo build --release --package zed --target x86_64-pc-windows-msvc
+
+      - name: Upload experimental OpenGL executable
+        uses: actions/upload-artifact@v4
+        with:
+          name: zed-windows-opengl-x86_64
+          path: target/x86_64-pc-windows-msvc/release/zed.exe
+          if-no-files-found: error
+          retention-days: 7
