@@ -90,3 +90,21 @@ Current compile workflow:
 - https://github.com/PEM001/gpui/actions/runs/50588308231
 
 This is real renderer-level code, but it is **not yet a working Windows Zed backend**. The Windows platform still needs its Win32 raw-window-handle owner, graphics-session integration, draw/resize/presentation dispatch, and device-loss lifecycle. The new constructor also needs Windows CI validation before further integration. No downloadable OpenGL Zed build is claimed at this stage.
+
+
+## Implementation progress: Windows platform wiring and Zed dependency
+
+The GPUI OpenGL branch now includes the Win32 raw-window/display handle implementation, an OpenGL-only graphics session and renderer dispatch for creation, draw, resize, atlas, GPU specs, and a draw-time device-loss recovery attempt. The public `gpui_platform` crate forwards the opt-in `opengl` feature while preserving D3D11 as its default feature.
+
+The Windows workflow now checks all three layers:
+- `gpui_renderer_wgpu` with Windows GLES.
+- `gpui_platform_windows` with OpenGL and no default features.
+- The public `gpui_platform` facade with OpenGL only.
+
+All three checks passed on GPUI commit `c6f33abaffdaf1fef90c8142934e19b82ebcf98f`:
+- https://github.com/PEM001/gpui/actions/runs/50589316076
+
+The Zed investigation branch now points all eight GPUI git dependencies at that commit, updates the matching Cargo.lock source revisions, and enables the `opengl` feature on the workspace `gpui_platform` dependency. These changes are on:
+- https://github.com/PEM001/zed/tree/opengl-windows-investigation
+
+The Zed-side dependency update has not yet been validated by a Windows Zed build. The GPUI CI run is a compile check, not a runtime test. In particular, OpenGL device monitoring is currently a no-op in the platform vsync monitor and recovery is attempted from the draw path; this still needs runtime validation. The 9500 GT must be confirmed in startup logs as the selected GL adapter before treating the original GPU error as fixed. No installer or tested executable is available yet.
