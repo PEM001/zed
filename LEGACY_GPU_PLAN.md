@@ -27,11 +27,11 @@
 - No regression on supported modern GPUs; legacy fallback is opt-in or selected only after capability detection.
 
 ## Status
-A WARP fallback implementation is committed to the GPUI fork and wired into the Zed investigation branch. **It has not yet passed a Windows compile check, and no Zed binary has been built or run.** The next gate is the Windows D3D11 renderer compile check described below.
+The GPUI WARP fallback implementation is committed, and its D3D11 renderer **passed a Windows x64 compile check**. Zed itself has not yet completed a compile check, no Zed binary has been produced, and startup/performance on the target PC remain untested.
 
 ## Implementation update (2026-12-20)
 
-The first code implementation is committed, but it has **not yet been compiled or run**:
+The first code implementation is committed:
 
 - GPUI fork branch: https://github.com/PEM001/gpui/tree/warp-fallback
 - GPUI implementation commit: `5f87e5675cc07f8bf4822870874c5341df482bde`
@@ -39,16 +39,27 @@ The first code implementation is committed, but it has **not yet been compiled o
   - `crates/gpui_renderer_d3d11/src/directx_devices.rs`: preserve hardware-first selection; terminate DXGI adapter enumeration cleanly; explicitly call `D3D11CreateDevice` with `D3D_DRIVER_TYPE_WARP` when no hardware adapter passes the existing StructuredBuffer check; check the same required feature on WARP; retrieve the WARP DXGI adapter for the existing presentation path; log the selected renderer.
   - `crates/gpui_renderer_d3d11/Cargo.toml`: enable the base DXGI interface feature needed for `IDXGIDevice`.
 
-The Zed branch now pins all eight GPUI git dependencies to the fork commit above. This is source-level wiring only. A successful compile, Windows binary, startup, and performance comparison are still outstanding. Do not treat the current commits as a working Zed build until those checks pass.
+The Zed branch pins all eight GPUI git dependencies to the fork commit above. This is source-level wiring; it is not yet a working binary.
 
-## Windows compile-check workflow
+## GPUI Windows compile check — passed
 
-A GitHub Actions workflow has now been added to the GPUI fork:
-
+- Workflow: https://github.com/PEM001/gpui/actions/runs/50572569889
 - Workflow file: https://github.com/PEM001/gpui/blob/warp-fallback/.github/workflows/windows-d3d11-check.yml
-- Workflow commit: `2e8f4073cc9895f588e79e26a22daeb4745eff2b`
+- Commit containing workflow: `2e8f4073cc9895f588e79e26a22daeb4745eff2b`
 - Runner: `windows-2022`
 - Command: `cargo check --locked -p gpui_renderer_d3d11 --target x86_64-pc-windows-msvc`
-- Triggers: pushes and pull requests to `warp-fallback`, plus manual dispatch.
+- Result: **success**. Checkout, Rust toolchain identification, and the D3D11 renderer compile step all completed successfully.
 
-At the time of this update, GitHub has not reported a workflow run for that commit. Therefore the compile result is still **pending**, not passed. The workflow can be inspected in the GitHub Actions tab of the GPUI repository and manually started with **Run workflow** if it does not start automatically.
+This confirms the modified GPUI D3D11 renderer compiles for Windows x64. It does not test actual WARP rendering, create a Zed executable, or measure performance.
+
+## Zed Windows compile check — queued / not yet observed
+
+A second workflow has been added to the Zed investigation branch:
+
+- Workflow file: https://github.com/PEM001/zed/blob/legacy-gpu-investigation/.github/workflows/windows-zed-check.yml
+- Commit: `e368456b698cadcb0be4a3958147476e0cab0c75`
+- Runner: `windows-2022`
+- Command: `cargo check --locked -p zed --target x86_64-pc-windows-msvc`
+- Trigger: push or pull request to `legacy-gpu-investigation`, or manual dispatch.
+
+No run had been reported for this commit at the time of this update. The next step is to observe this check. If it passes, proceed to a full Windows release build and upload the executable as a GitHub Actions artifact. If it fails, inspect the job logs and fix the build errors before attempting packaging.
