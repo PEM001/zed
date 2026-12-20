@@ -1,44 +1,58 @@
 # Windows OpenGL renderer investigation
 
-## Current finding
+## Status: feasibility established, Windows backend not yet implemented
 
 This branch is an investigation only. It does not claim to provide an OpenGL-enabled Zed executable.
 
-The current Windows GPUI platform in the pinned GPUI fork is explicitly wired to D3D11:
-
-- `crates/gpui_platform_windows/Cargo.toml` exposes a `d3d11` feature and enables it by default.
-- `crates/gpui_platform_windows/src/graphics.rs` aliases `GraphicsSession` to `gpui_renderer_d3d11::D3D11Session`, creates a `D3D11Renderer`, and dispatches draw/resize/recovery to that renderer.
-- `crates/gpui_platform/src/gpui_platform.rs` selects `WindowsPlatform` for Windows.
-- `gpui_renderer_wgpu` is not currently wired into the Windows window graphics path. Its manifest enables GLES explicitly for Linux/FreeBSD, while the Windows target uses the default WGPU feature set.
-
-Therefore, setting a Cargo feature or environment variable cannot switch this Windows build to OpenGL. A real port needs a Windows OpenGL context/surface and presentation path, then a GPUI renderer implementation integrated into the Windows window lifecycle (creation, resize, draw, recovery, atlas, GPU specs, and text/compositing behavior).
-
 ## Hardware relevance
 
-The GeForce 9500 GT is an old GPU with advertised OpenGL 3.3 capability, so a legacy OpenGL route is worth a controlled experiment. That does not prove the current GPUI shaders, required GL extensions, context creation, or Windows presentation path will work on it.
+The NVIDIA GeForce 9500 GT is a legacy GPU for which OpenGL 3.3 is a plausible hardware-accelerated target. The installed NVIDIA driver is present, but the user's Zed startup dialog reports Microsoft Basic Render Driver. This is consistent with the current Windows GPUI path failing its D3D11 hardware capability checks and falling back to WARP.
 
-## Previous OpenGL build and newer community work
+An OpenGL 3.3 context on the NVIDIA driver could avoid WARP and use the 9500 GT directly. This must be verified on the user's machine by querying the actual GL vendor/renderer/version strings. The advertised API level alone is not proof that Zed's renderer will work.
 
-The user already tested an unofficial Windows OpenGL community build and reported the same unsupported-GPU dialog. A separate Zed issue documents a Windows OpenGL build failing to initialize its graphics context on another legacy GPU. That report is not proof of the cause on this machine, but it warns that merely distributing an OpenGL-labelled executable is insufficient.
+## Community OpenGL 3.3 fork: what it actually supports
 
-A community branch, `z3r0n3br4instorm/zed:gl33-backend`, was also found in 2026 and is described by its maintainer as an OpenGL 3.3-based version. It is a useful reference to inspect, but its GPUI layout is from a different codebase generation (`gpui_windows`, `gpui_wgpu`, and older platform crates), while this project uses `gpui_platform_windows` and a separate D3D11 renderer crate. It cannot safely be dropped into this pinned GPUI revision as a one-line dependency change. The next useful engineering step is a focused diff of its GL backend changes and a compatibility/porting assessment before attempting a merge.
+The community branch `z3r0n3br4instorm/zed:gl33-backend` is useful reference material, but it is **not a Windows OpenGL implementation**.
 
-## Proposed implementation sequence
+Its README explicitly describes the OpenGL 3.3 backend and its build/runtime notes for Linux. Its native WGPU instance uses `VULKAN | GL`; it does not add a Windows OpenGL window/surface backend. The Windows platform in that repository still uses its legacy `gpui_windows` DirectX renderer. Therefore, copying its branch or binary cannot solve this Windows machine's problem.
 
-1. Identify the exact GPUI revision and the renderer used by the previously tested community build.
-2. Prototype a minimal Win32 OpenGL context and query the actual GL version/extensions on the target machine.
-3. Confirm whether the 9500 GT driver returns a hardware OpenGL context rather than Microsoft's generic software implementation.
-4. Port the required GPUI rendering primitives/shaders to the supported GL profile and wire it into `WindowGraphics`.
-5. Add a Windows CI compile check, then produce a complete app package and test it on the actual target PC.
-6. Compare editor interaction, scrolling, text rendering, and idle CPU usage against the WARP build.
+Relevant upstream reference:
+- https://github.com/z3r0n3br4instorm/zed/tree/gl33-backend
+- https://github.com/z3r0n3br4instorm/zed/blob/gl33-backend/README.md
+
+## Current GPUI architecture in PEM001/gpui
+
+The pinned GPUI fork used by this Zed branch has two separate pieces:
+- `gpui_renderer_wgpu`: a WGPU renderer that already contains an OpenGL-compatible texture-backed instance-data path for GL adapters that lack shader storage buffers.
+- `gpui_platform_windows`: its window graphics abstraction is currently hard-wired to `gpui_renderer_d3d11::D3D11Session`. The `WindowGraphics` enum, renderer creation, resize, draw, recovery, atlas, and GPU-spec methods dispatch only to D3D11.
+
+The WGPU renderer is not currently connected to the Windows window lifecycle. Enabling the WGPU GLES feature alone would only compile/enable a backend; it would not cause Windows Zed windows to use it.
+
+## Why the existing GL 3.3 shader path matters
+
+The current WGPU renderer's `WgpuContext::requires_texture_instance_data` already selects a texture-backed path for GL adapters that do not expose suitable storage-buffer support. This is the important compatibility technique for GL 3.3-class hardware: it avoids requiring OpenGL 4.3 shader-storage buffers.
+
+This is encouraging for the 9500 GT, but it does not establish that the full renderer can initialize and present on Windows.
+
+## Required Windows implementation
+
+A real Windows GL route needs all of the following:
+
+1. Enable WGPU's GLES backend for the Windows target in the renderer dependency configuration.
+2. Add a WGPU graphics session to `gpui_platform_windows` alongside D3D11, with explicit backend selection so the test build can force GL rather than silently choose DX12 or software rendering.
+3. Create a WGPU surface from the Win32 window's raw window/display handles and keep its lifetime/recreation aligned with the HWND lifecycle.
+4. Route renderer creation, draw, resize, presentation, atlas, GPU specs, and device-loss recovery through the WGPU renderer.
+5. Ensure GL adapter selection prefers the NVIDIA hardware adapter and rejects CPU/software adapters for this experiment.
+6. Add a Windows CI compile check and a runtime diagnostic that prints WGPU backend, adapter name, vendor/device IDs, and OpenGL driver details.
+7. Build a complete Zed package and test it on the actual GeForce 9500 GT PC.
 
 ## Acceptance criteria
 
-- Startup log reports the NVIDIA GeForce 9500 GT and a hardware OpenGL renderer, not Microsoft Basic Render Driver or WARP.
+- Startup logs identify NVIDIA GeForce 9500 GT and WGPU backend GL (not D3D11 WARP, Microsoft Basic Render Driver, or a CPU adapter).
 - No unsupported-GPU dialog.
-- Text, glyph atlases, transparency, window resize, and presentation work correctly.
+- Text, glyph atlases, transparency, resize, multiple windows, and presentation all work.
 - Performance is measured on the user's PC. A successful compile or CI run alone is not acceptance.
 
-## Important limitation
+## Safe implementation strategy
 
-The current codebase has no drop-in OpenGL Windows renderer. Implementing one is a substantial renderer/backend project, not a small configuration change. Do not replace the known-working WARP branch until the OpenGL path is independently validated.
+Do not replace the working WARP branch or change its default renderer. Keep the OpenGL experiment isolated behind an explicit build feature/environment switch until it passes hardware validation. The previous OpenGL community build tested by the user showed the same startup dialog; a new build must prove which adapter/backend it actually selected before being called a fix.
