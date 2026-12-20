@@ -1,0 +1,56 @@
+name: Windows OpenGL Zed compile check
+
+on:
+  pull_request:
+    branches:
+      - "**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-opengl-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-zed:
+    name: Check Zed with Windows OpenGL only
+    runs-on: windows-2022
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      RUST_BACKTRACE: "1"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Enable long paths for Git
+        shell: pwsh
+        run: git config --system core.longpaths true
+
+      - name: Install pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-opengl-zed
+
+      - name: Verify OpenGL is enabled and D3D11 is not
+        shell: pwsh
+        run: |
+          cargo tree -e features -i gpui_platform_windows --target x86_64-pc-windows-msvc | Tee-Object -FilePath feature-tree.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (Select-String -Path feature-tree.txt -Pattern 'feature "d3d11"') {
+            throw "D3D11 was enabled in the OpenGL-only build"
+          }
+          if (-not (Select-String -Path feature-tree.txt -Pattern 'feature "opengl"')) {
+            throw "The OpenGL feature was not enabled"
+          }
+
+      - name: Compile the complete Zed application
+        run: cargo check --package zed --target x86_64-pc-windows-msvc
