@@ -27,7 +27,7 @@
 - No regression on supported modern GPUs; legacy fallback is opt-in or selected only after capability detection.
 
 ## Status
-The GPUI WARP fallback implementation is committed, and its D3D11 renderer **passed a Windows x64 compile check**. Zed itself has not yet completed a compile check, no Zed binary has been produced, and startup/performance on the target PC remain untested.
+The GPUI WARP fallback implementation is committed. Both the GPUI D3D11 renderer and the Zed application **passed Windows x64 compile checks**, and a complete Windows x64 Release build **succeeded**. The build is published as a GitHub Actions artifact. Startup/performance on the target PC remain untested.
 
 ## Implementation update (2026-12-20)
 
@@ -63,3 +63,16 @@ A second workflow has been added to the Zed investigation branch:
 - Trigger: push or pull request to `legacy-gpu-investigation`, or manual dispatch.
 
 No run had been reported for this commit at the time of this update. The next step is to observe this check. If it passes, proceed to a full Windows release build and upload the executable as a GitHub Actions artifact. If it fails, inspect the job logs and fix the build errors before attempting packaging.
+
+
+## Zed Windows Release build — passed
+
+- Workflow: https://github.com/PEM001/zed/actions/runs/50574215190
+- Commit: `1289e298cf4c6f164510daf16c2e21cd18873753`
+- Command: `cargo build --locked --release -p zed --target x86_64-pc-windows-msvc`
+- Result: **success** (Windows x64 Release build completed).
+- Artifact: `zed-windows-x64-warp-fallback` (GitHub Actions artifact ID `17346398809`, approximately 130.5 MiB).
+- SHA-256: `c86b28f134e1f2834523f6aeb78a14045c6c774f34b6c8368490679eb7508c11`
+- Artifact page: https://github.com/PEM001/zed/actions/runs/50574215190
+
+The artifact is a real compiled build, but it has not yet been run on the GeForce 9500 GT machine. WARP is CPU-based, so usability and performance are still unknown. Download it from the workflow run's Artifacts section while it remains available (retention ends 2027-01-03).
