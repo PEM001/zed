@@ -17,9 +17,11 @@ Therefore, setting a Cargo feature or environment variable cannot switch this Wi
 
 The GeForce 9500 GT is an old GPU with advertised OpenGL 3.3 capability, so a legacy OpenGL route is worth a controlled experiment. That does not prove the current GPUI shaders, required GL extensions, context creation, or Windows presentation path will work on it.
 
-## Previous OpenGL build
+## Previous OpenGL build and newer community work
 
 The user already tested an unofficial Windows OpenGL community build and reported the same unsupported-GPU dialog. A separate Zed issue documents a Windows OpenGL build failing to initialize its graphics context on another legacy GPU. That report is not proof of the cause on this machine, but it warns that merely distributing an OpenGL-labelled executable is insufficient.
+
+A community branch, `z3r0n3br4instorm/zed:gl33-backend`, was also found in 2026 and is described by its maintainer as an OpenGL 3.3-based version. It is a useful reference to inspect, but its GPUI layout is from a different codebase generation (`gpui_windows`, `gpui_wgpu`, and older platform crates), while this project uses `gpui_platform_windows` and a separate D3D11 renderer crate. It cannot safely be dropped into this pinned GPUI revision as a one-line dependency change. The next useful engineering step is a focused diff of its GL backend changes and a compatibility/porting assessment before attempting a merge.
 
 ## Proposed implementation sequence
 
