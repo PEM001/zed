@@ -1,0 +1,39 @@
+name: Windows Zed compile check
+
+on:
+  push:
+    branches:
+      - legacy-gpu-investigation
+  pull_request:
+    branches:
+      - legacy-gpu-investigation
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zed-windows-compile-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check-zed:
+    name: Compile Zed (Windows x64)
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Show Rust toolchain
+        run: rustc --version && cargo --version
+
+      - name: Compile Zed
+        run: cargo check --locked -p zed --target x86_64-pc-windows-msvc
