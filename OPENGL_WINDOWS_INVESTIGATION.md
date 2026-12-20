@@ -56,3 +56,18 @@ A real Windows GL route needs all of the following:
 ## Safe implementation strategy
 
 Do not replace the working WARP branch or change its default renderer. Keep the OpenGL experiment isolated behind an explicit build feature/environment switch until it passes hardware validation. The previous OpenGL community build tested by the user showed the same startup dialog; a new build must prove which adapter/backend it actually selected before being called a fix.
+
+## Follow-up source inspection: concrete integration blockers
+
+A deeper inspection of the exact pinned GPUI fork confirms that this is not a one-line feature switch. The following implementation details must be addressed before a Windows GL build can be considered safe:
+
+- gpui_platform_windows/src/graphics.rs defines GraphicsSession as the D3D11 session alias and GraphicsRenderer as a D3D11-only renderer enum. All renderer operations (recovery, drawable state, resize, draw, atlas, GPU specs, and test image capture) are dispatched there.
+- gpui_platform_windows/src/platform.rs::attach_gpu constructs the D3D11 session, installs its device-monitor callback, stores WindowGraphics::D3D11, and starts the platform vsync/device-monitor thread. A WGPU path needs an explicit lifecycle design; simply constructing a WgpuRenderer per window would not replace this session-level responsibility.
+- gpui_platform_windows/src/window.rs constructs the renderer from an HWND before the WindowsWindow wrapper (which implements HasWindowHandle and HasDisplayHandle) exists. WGPU's WgpuRenderer::new requires a type implementing both raw-handle traits, plus Debug + Send + Sync + Clone + 'static. A dedicated safe Win32 surface-owner wrapper is therefore required; the existing SafeHwnd only wraps HWND and does not implement those traits.
+- The WGPU renderer's public API differs from the D3D11 abstraction: it uses update_drawable_size, draw returns a boolean rather than Result, exposes destroy, and has its own recovery API requiring raw window handles. The Windows abstraction must translate these semantics and correctly handle device-loss/redraw scheduling.
+- The native WGPU context currently creates instances for VULKAN | GL; it does not provide a Windows platform-level force-GL-only policy. A dedicated backend preference must be threaded into instance creation and adapter selection so a test build cannot silently choose another backend.
+- The WGPU renderer's surface configuration and presentation path must be validated against the existing Windows HWND styles and DirectComposition behavior. This needs real Windows runtime testing, not just a successful cargo check.
+
+### Updated implementation decision
+
+Do not wire an experimental renderer into the existing D3D11 window lifecycle by making superficial enum/Cargo changes. That would risk a build that compiles but fails at window creation, presentation, resize, or device recovery. The correct next implementation unit is a separate, opt-in WGPU/GL Windows graphics session with a Win32 raw-handle owner, explicit GL-only adapter selection, and a complete lifecycle adapter. Keep the existing D3D11/WARP path unchanged until that unit passes Windows CI and hardware testing.
