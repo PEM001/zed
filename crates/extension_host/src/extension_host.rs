@@ -890,6 +890,7 @@ impl ExtensionStore {
                     .await
                     .context("downloading extension")?;
 
+                let status = response.status();
                 let content_length = response
                     .headers()
                     .get(http_client::http::header::CONTENT_LENGTH)
@@ -898,6 +899,15 @@ impl ExtensionStore {
                 let mut body = BufReader::new(response.body_mut());
                 let mut tar_gz_bytes = Vec::new();
                 body.read_to_end(&mut tar_gz_bytes).await?;
+
+                if !status.is_success() {
+                    let response_body = String::from_utf8_lossy(&tar_gz_bytes);
+                    bail!(
+                        "extension download failed with HTTP status {}: {}",
+                        status.as_u16(),
+                        response_body.chars().take(512).collect::<String>()
+                    );
+                }
 
                 if let Some(content_length) = content_length {
                     let actual_len = tar_gz_bytes.len();
