@@ -1,6 +1,14 @@
 name: Windows OpenGL Zed compile check
 
 on:
+  push:
+    branches:
+      - opengl-windows-investigation
+    paths:
+      - ".github/workflows/windows-opengl-build.yml"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "crates/**"
   pull_request:
     branches:
       - "**"
