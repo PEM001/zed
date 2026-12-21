@@ -6652,7 +6652,7 @@ impl EditorElement {
                     ..cmp::min(range.end.row().next_row(), end_row)
             };
 
-            let contains_rtl = row_range.iter_rows().any(|row| {
+            let contains_rtl = row_range.clone().iter_rows().any(|row| {
                 layout.position_map.line_layouts[row.minus(start_row) as usize].has_rtl()
             });
             if contains_rtl {
