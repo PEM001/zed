@@ -6652,6 +6652,65 @@ impl EditorElement {
                     ..cmp::min(range.end.row().next_row(), end_row)
             };
 
+            let contains_rtl = row_range.iter_rows().any(|row| {
+                layout.position_map.line_layouts[row.minus(start_row) as usize].has_rtl()
+            });
+            if contains_rtl {
+                // A logical selection can occupy multiple disjoint visual stretches in a
+                // bidirectional line. Paint each stretch independently instead of drawing
+                // one rectangle between the two logical caret positions.
+                for row in row_range.iter_rows() {
+                    let line_layout =
+                        &layout.position_map.line_layouts[row.minus(start_row) as usize];
+                    let start_column = if row == range.start.row() {
+                        range.start.column() as usize
+                    } else {
+                        0
+                    };
+                    let end_column = if row == range.end.row() {
+                        range.end.column() as usize
+                    } else {
+                        line_layout.len
+                    };
+                    if start_column >= end_column {
+                        continue;
+                    }
+                    let alignment_offset =
+                        line_layout.alignment_offset(layout.text_align, layout.content_width);
+                    let row_y = layout.content_origin.y
+                        + Pixels::from(
+                            (row.as_f64() - layout.position_map.scroll_position.y)
+                                * ScrollOffset::from(layout.position_map.line_height),
+                        );
+                    for stretch in line_layout.x_ranges_for_index_range(start_column..end_column) {
+                        let highlighted_range = HighlightedRange {
+                            color,
+                            line_height: layout.position_map.line_height,
+                            corner_radius,
+                            start_y: row_y,
+                            lines: vec![HighlightedRangeLine {
+                                start_x: layout.content_origin.x
+                                    + Pixels::from(
+                                        ScrollPixelOffset::from(stretch.start + alignment_offset)
+                                            - layout.position_map.scroll_pixel_position.x,
+                                    ),
+                                end_x: layout.content_origin.x
+                                    + Pixels::from(
+                                        ScrollPixelOffset::from(stretch.end + alignment_offset)
+                                            - layout.position_map.scroll_pixel_position.x,
+                                    ),
+                            }],
+                        };
+                        highlighted_range.paint(
+                            fill,
+                            layout.position_map.text_hitbox.bounds,
+                            window,
+                        );
+                    }
+                }
+                return;
+            }
+
             let highlighted_range = HighlightedRange {
                 color,
                 line_height: layout.position_map.line_height,
