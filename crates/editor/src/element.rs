@@ -6683,10 +6683,15 @@ impl EditorElement {
                                 * ScrollOffset::from(layout.position_map.line_height),
                         );
                     for stretch in line_layout.x_ranges_for_index_range(start_column..end_column) {
+                        // Each visual stretch can be only part of one connected RTL word.
+                        // Rounding every stretch independently exposes the unpainted corners
+                        // between adjacent glyphs and makes selected Persian letters look
+                        // detached. Keep RTL selection fills square; LTR keeps its existing
+                        // rounded-corner path below.
                         let highlighted_range = HighlightedRange {
                             color,
                             line_height: layout.position_map.line_height,
-                            corner_radius,
+                            corner_radius: Pixels::ZERO,
                             start_y: row_y,
                             lines: vec![HighlightedRangeLine {
                                 start_x: layout.content_origin.x
