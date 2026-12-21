@@ -8559,6 +8559,46 @@ impl LineWithInvisibles {
         merged
     }
 
+    /// Returns the closest caret boundary for pointer hit-testing.
+    ///
+    /// Bidi rows use nearest visual caret geometry to avoid oscillating between
+    /// adjacent logical boundaries while the pointer is dragged. LTR rows keep
+    /// the existing hit-testing path unchanged.
+    pub fn closest_index_for_x(&self, x: Pixels) -> usize {
+        let mut fragment_start_x = Pixels::ZERO;
+        let mut fragment_start_index = 0;
+
+        for fragment in &self.fragments {
+            match fragment {
+                LineFragment::Text(shaped_line) => {
+                    let fragment_end_x = fragment_start_x + shaped_line.width;
+                    if x < fragment_end_x {
+                        let local_x = x - fragment_start_x;
+                        let index = if shaped_line.has_rtl() {
+                            shaped_line.closest_index_for_x(local_x)
+                        } else {
+                            shaped_line.index_for_x(local_x).unwrap_or(shaped_line.len)
+                        };
+                        return fragment_start_index + index;
+                    }
+                    fragment_start_x = fragment_end_x;
+                    fragment_start_index += shaped_line.len;
+                }
+                LineFragment::Element { len, size, .. } => {
+                    let fragment_end_x = fragment_start_x + size.width;
+                    if x < fragment_end_x {
+                        return fragment_start_index
+                            + if x - fragment_start_x < size.width / 2.0 { 0 } else { *len };
+                    }
+                    fragment_start_index += len;
+                    fragment_start_x = fragment_end_x;
+                }
+            }
+        }
+
+        fragment_start_index
+    }
+
     pub fn index_for_x(&self, x: Pixels) -> Option<usize> {
         let mut fragment_start_x = Pixels::ZERO;
         let mut fragment_start_index = 0;
@@ -11149,7 +11189,11 @@ impl PositionMap {
         {
             let alignment_offset = line.alignment_offset(self.text_align, self.content_width);
             let x_relative_to_text = x - alignment_offset;
-            if let Some(ix) = line.index_for_x(x_relative_to_text) {
+            if let Some(ix) = if line.has_rtl() {
+                Some(line.closest_index_for_x(x_relative_to_text))
+            } else {
+                line.index_for_x(x_relative_to_text)
+            } {
                 (ix as u32, px(0.))
             } else {
                 (line.len as u32, px(0.).max(x_relative_to_text - line.width))
@@ -11197,7 +11241,11 @@ impl PositionMap {
         let alignment_offset = line.alignment_offset(self.text_align, self.content_width);
         let x_relative_to_text = x - alignment_offset;
         let (column, x_overshoot_after_line_end) =
-            if let Some(ix) = line.index_for_x(x_relative_to_text) {
+            if let Some(ix) = if line.has_rtl() {
+                Some(line.closest_index_for_x(x_relative_to_text))
+            } else {
+                line.index_for_x(x_relative_to_text)
+            } {
                 (ix as u32, px(0.))
             } else {
                 (line.len as u32, px(0.).max(x_relative_to_text - line.width))
