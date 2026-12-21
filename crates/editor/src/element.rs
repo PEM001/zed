@@ -8500,6 +8500,65 @@ impl LineWithInvisibles {
         fragment_start_x
     }
 
+    /// Whether any text fragment in this display row contains right-to-left glyph runs.
+    pub fn has_rtl(&self) -> bool {
+        self.fragments.iter().any(|fragment| match fragment {
+            LineFragment::Text(shaped_line) => shaped_line.has_rtl(),
+            LineFragment::Element { .. } => false,
+        })
+    }
+
+    /// Returns the visual x ranges occupied by a logical byte range across text and inline elements.
+    pub fn x_ranges_for_index_range(&self, range: Range<usize>) -> Vec<Range<Pixels>> {
+        let mut ranges = Vec::new();
+        let mut fragment_start_x = Pixels::ZERO;
+        let mut fragment_start_index = 0;
+
+        for fragment in &self.fragments {
+            match fragment {
+                LineFragment::Text(shaped_line) => {
+                    let fragment_end_index = fragment_start_index + shaped_line.len;
+                    let start = range.start.max(fragment_start_index);
+                    let end = range.end.min(fragment_end_index);
+                    if start < end {
+                        ranges.extend(
+                            shaped_line
+                                .x_ranges_for_index_range(
+                                    (start - fragment_start_index)..(end - fragment_start_index),
+                                )
+                                .into_iter()
+                                .map(|stretch| {
+                                    (fragment_start_x + stretch.start)..(fragment_start_x + stretch.end)
+                                }),
+                        );
+                    }
+                    fragment_start_x += shaped_line.width;
+                    fragment_start_index = fragment_end_index;
+                }
+                LineFragment::Element { len, size, .. } => {
+                    let fragment_end_index = fragment_start_index + len;
+                    if range.start < fragment_end_index && fragment_start_index < range.end {
+                        ranges.push(fragment_start_x..(fragment_start_x + size.width));
+                    }
+                    fragment_start_x += size.width;
+                    fragment_start_index = fragment_end_index;
+                }
+            }
+        }
+
+        ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(Ordering::Equal));
+        let mut merged: Vec<Range<Pixels>> = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if range.start <= last.end + px(0.5) => {
+                    last.end = last.end.max(range.end);
+                }
+                _ => merged.push(range),
+            }
+        }
+        merged
+    }
+
     pub fn index_for_x(&self, x: Pixels) -> Option<usize> {
         let mut fragment_start_x = Pixels::ZERO;
         let mut fragment_start_index = 0;
