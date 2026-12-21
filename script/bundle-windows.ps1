@@ -40,8 +40,27 @@ function Get-VSArch {
     }
 }
 
+# GitHub-hosted Windows images may install Visual Studio Build Tools instead of
+# the Community edition. Resolve the installed VS instance rather than assuming
+# a fixed edition-specific path.
+$vsDevShell = "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1"
+if (-not (Test-Path -LiteralPath $vsDevShell)) {
+    $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+    if (Test-Path -LiteralPath $vswhere) {
+        $vsInstallation = & $vswhere -latest -products "*" -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+        if ($vsInstallation) {
+            $candidate = Join-Path $vsInstallation "Common7\Tools\Launch-VsDevShell.ps1"
+            if (Test-Path -LiteralPath $candidate) {
+                $vsDevShell = $candidate
+            }
+        }
+    }
+}
+if (-not (Test-Path -LiteralPath $vsDevShell)) {
+    throw "Could not find Visual Studio Launch-VsDevShell.ps1 with the C++ build tools installed."
+}
 Push-Location
-& "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\Launch-VsDevShell.ps1" -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
+& $vsDevShell -Arch (Get-VSArch -Arch $Architecture) -HostArch (Get-VSArch -Arch $OSArchitecture)
 Pop-Location
 
 $target = "$Architecture-pc-windows-msvc"
