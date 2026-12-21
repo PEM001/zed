@@ -30,6 +30,8 @@ jobs:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
       RUST_BACKTRACE: "1"
+      ZED_WORKSPACE: ${{ github.workspace }}
+      RELEASE_VERSION: "1.35.0"
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -63,13 +65,14 @@ jobs:
       - name: Compile the complete Zed application
         run: cargo check --package zed --target x86_64-pc-windows-msvc
 
-      - name: Build the Windows Zed executable
-        run: cargo build --release --package zed --target x86_64-pc-windows-msvc
+      - name: Build the Zed Preview installer
+        shell: pwsh
+        run: ./script/bundle-windows.ps1 -Architecture x86_64
 
-      - name: Upload experimental OpenGL executable
+      - name: Upload Zed Preview OpenGL installer
         uses: actions/upload-artifact@v4
         with:
-          name: zed-windows-opengl-x86_64
-          path: target/x86_64-pc-windows-msvc/release/zed.exe
+          name: zed-preview-opengl-installer-x86_64
+          path: target/Zed-x86_64.exe
           if-no-files-found: error
           retention-days: 7
