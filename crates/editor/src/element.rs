@@ -1246,9 +1246,7 @@ impl EditorElement {
                     let (cursor_x, next_cursor_x) = match selection.goal {
                         SelectionGoal::VisualPosition { x, ordinal } => {
                             let cursor_x = px(x as f32);
-                            let next_x = cursor_row_layout
-                                .visual_neighbor(cursor_column, Some(ordinal), true)
-                                .map_or(cursor_x, |(_, next_x, _)| next_x);
+                            let next_x = cursor_x + em_advance;
                             (cursor_x, next_x)
                         }
                         _ => (
@@ -7136,6 +7134,7 @@ impl EditorElement {
                         let selection_layout = SelectionLayout {
                             id: 0,
                             head: start,
+                            goal: SelectionGoal::None,
                             range: start..end,
                             cursor_shape: CursorShape::Bar,
                             is_newest: false,
@@ -14389,6 +14388,7 @@ mod tests {
 
             let spanning_selection = SelectionLayout {
                 id: 0,
+                goal: SelectionGoal::None,
                 head: DisplayPoint::new(DisplayRow(3), 7),
                 cursor_shape: CursorShape::Bar,
                 is_newest: true,
@@ -14439,6 +14439,7 @@ mod tests {
 
             let selection = SelectionLayout {
                 id: 0,
+                goal: SelectionGoal::None,
                 head: DisplayPoint::new(DisplayRow(2), 0),
                 cursor_shape: CursorShape::Bar,
                 is_newest: true,
