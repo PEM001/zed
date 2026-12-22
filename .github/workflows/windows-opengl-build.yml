@@ -63,6 +63,9 @@ jobs:
             throw "The OpenGL feature was not enabled"
           }
 
+      - name: Test visual bidi arrow navigation
+        run: cargo test --package editor --lib --target x86_64-pc-windows-msvc test_horizontal_arrow_keys_follow_visual_order_in_bidi_text -- --nocapture
+
       - name: Compile the complete Zed application
         run: cargo check --package zed --target x86_64-pc-windows-msvc
 
