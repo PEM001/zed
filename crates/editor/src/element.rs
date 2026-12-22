@@ -1244,10 +1244,21 @@ impl EditorElement {
                     let alignment_offset = cursor_row_layout
                         .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
                     let (cursor_x, next_cursor_x) = match selection.goal {
-                        SelectionGoal::VisualPosition { x, ordinal } => {
+                        SelectionGoal::VisualPosition { x, .. } => {
                             let cursor_x = px(x as f32);
-                            let next_x = cursor_x + em_advance;
-                            (cursor_x, next_x)
+                            // A visual caret stop can sit inside a bidi run where the
+                            // logical next byte is on the opposite side of the line.
+                            // Use the shaped glyph's actual visual width instead of an
+                            // em-sized estimate; the LTR path below remains unchanged.
+                            let glyph_width = cursor_row_layout
+                                .x_ranges_for_index_range(
+                                    cursor_column..cursor_column.saturating_add(1),
+                                )
+                                .into_iter()
+                                .map(|range| range.end - range.start)
+                                .max()
+                                .unwrap_or(em_advance);
+                            (cursor_x, cursor_x + glyph_width)
                         }
                         _ => (
                             cursor_row_layout.x_for_index(cursor_column),
