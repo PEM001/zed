@@ -505,14 +505,14 @@ ztracing_macro = { path = "crates/ztracing_macro" }
 # GPUI crates
 #
 
-gpui = { git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00", default-features = false, features = ["image"] }
-gpui_macros = { package = "gpui-macros", git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
-gpui_platform = { git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00", default-features = false, features = ["opengl"] }
-gpui_shared_string = { git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
-gpui_util = { git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
-http_client = { package = "gpui_http_client", git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
-refineable = { package = "gpui_refineable", git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
-sum_tree = { package = "gpui_sum_tree", git = "https://github.com/PEM001/gpui", rev = "8a5de2cec80c3962c761495543eb77c48784fb00" }
+gpui = { git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a", default-features = false, features = ["image"] }
+gpui_macros = { package = "gpui-macros", git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
+gpui_platform = { git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a", default-features = false, features = ["opengl"] }
+gpui_shared_string = { git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
+gpui_util = { git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
+http_client = { package = "gpui_http_client", git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
+refineable = { package = "gpui_refineable", git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
+sum_tree = { package = "gpui_sum_tree", git = "https://github.com/PEM001/gpui", rev = "4116381eb276d4d59d2fa8594487dd324325762a" }
 
 #
 # External crates
