@@ -2088,6 +2088,23 @@ impl DisplaySnapshot {
         layout_line.closest_index_for_x(x) as u32
     }
 
+    /// Returns the adjacent visual caret stop on a line containing bidirectional text.
+    /// The ordinal preserves caret affinity when two visual positions share a logical
+    /// byte boundary at an LTR/RTL transition.
+    pub fn visual_neighbor_for_x(
+        &self,
+        display_row: DisplayRow,
+        column: u32,
+        ordinal: Option<usize>,
+        toward_right: bool,
+        details: &TextLayoutDetails,
+    ) -> Option<(u32, Pixels, usize)> {
+        let layout_line = self.layout_row(display_row, details);
+        layout_line
+            .visual_neighbor(column as usize, ordinal, toward_right)
+            .map(|(column, x, ordinal)| (column as u32, x, ordinal))
+    }
+
     #[instrument(skip_all)]
     pub fn grapheme_at(&self, mut point: DisplayPoint) -> Option<SharedString> {
         point = DisplayPoint(self.block_snapshot.clip_point(point.0, Bias::Left));

@@ -2,41 +2,57 @@ use super::*;
 
 impl Editor {
     pub fn move_left(&mut self, _: &MoveLeft, window: &mut Window, cx: &mut Context<Self>) {
+        let text_layout_details = self.text_layout_details(window, cx);
         self.change_selections(Default::default(), window, cx, |s| {
             s.move_with(&mut |map, selection| {
-                let cursor = if selection.is_empty() {
-                    movement::left(map, selection.start)
+                let (cursor, goal) = if selection.is_empty() {
+                    movement::visual_left(
+                        map,
+                        selection.start,
+                        selection.goal,
+                        &text_layout_details,
+                    )
                 } else {
-                    selection.start
+                    (selection.start, SelectionGoal::None)
                 };
-                selection.collapse_to(cursor, SelectionGoal::None);
+                selection.collapse_to(cursor, goal);
             });
         })
     }
 
     pub fn select_left(&mut self, _: &SelectLeft, window: &mut Window, cx: &mut Context<Self>) {
+        let text_layout_details = self.text_layout_details(window, cx);
         self.change_selections(Default::default(), window, cx, |s| {
-            s.move_heads_with(&mut |map, head, _| (movement::left(map, head), SelectionGoal::None));
+            s.move_heads_with(&mut |map, head, goal| {
+                movement::visual_left(map, head, goal, &text_layout_details)
+            });
         })
     }
 
     pub fn move_right(&mut self, _: &MoveRight, window: &mut Window, cx: &mut Context<Self>) {
+        let text_layout_details = self.text_layout_details(window, cx);
         self.change_selections(Default::default(), window, cx, |s| {
             s.move_with(&mut |map, selection| {
-                let cursor = if selection.is_empty() {
-                    movement::right(map, selection.end)
+                let (cursor, goal) = if selection.is_empty() {
+                    movement::visual_right(
+                        map,
+                        selection.end,
+                        selection.goal,
+                        &text_layout_details,
+                    )
                 } else {
-                    selection.end
+                    (selection.end, SelectionGoal::None)
                 };
-                selection.collapse_to(cursor, SelectionGoal::None)
+                selection.collapse_to(cursor, goal)
             });
         })
     }
 
     pub fn select_right(&mut self, _: &SelectRight, window: &mut Window, cx: &mut Context<Self>) {
+        let text_layout_details = self.text_layout_details(window, cx);
         self.change_selections(Default::default(), window, cx, |s| {
-            s.move_heads_with(&mut |map, head, _| {
-                (movement::right(map, head), SelectionGoal::None)
+            s.move_heads_with(&mut |map, head, goal| {
+                movement::visual_right(map, head, goal, &text_layout_details)
             });
         });
     }

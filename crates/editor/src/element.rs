@@ -13,7 +13,7 @@ use crate::{
     EditPrediction, Editor, EditorMode, EditorSettings, EditorSnapshot, EditorStyle,
     FILE_HEADER_HEIGHT, FocusedBlock, GutterDimensions, HalfPageDown, HalfPageUp, HandleInput,
     HoveredCursor, InlayHintRefreshReason, LineDown, LineHighlight, LineUp, MAX_LINE_LEN,
-    MINIMAP_FONT_SIZE, PageDown, PageUp, Point, RowExt, RowRangeExt, Selection, SelectionDragState,
+    MINIMAP_FONT_SIZE, PageDown, PageUp, Point, RowExt, RowRangeExt, Selection, SelectionDragState, SelectionGoal,
     SizingBehavior, SoftWrap, ToPoint,
     code_context_menus::{CodeActionsMenu, MENU_ASIDE_MAX_WIDTH, MENU_ASIDE_MIN_WIDTH, MENU_GAP},
     column_pixels,
@@ -144,6 +144,7 @@ impl LineNumberStyle {
 struct SelectionLayout {
     id: usize,
     head: DisplayPoint,
+    goal: SelectionGoal,
     cursor_shape: CursorShape,
     is_newest: bool,
     is_local: bool,
@@ -277,6 +278,7 @@ impl SelectionLayout {
         user_name: Option<SharedString>,
     ) -> Self {
         let id = selection.id;
+        let goal = selection.goal;
         let buffer_snapshot = map.buffer_snapshot();
         let point_selection = selection.map(|p| p.to_point(buffer_snapshot));
         let display_selection = point_selection.map(|p| p.to_display_point(map));
@@ -332,6 +334,7 @@ impl SelectionLayout {
         Self {
             id,
             head,
+            goal,
             cursor_shape,
             is_newest,
             is_local,
@@ -1238,12 +1241,32 @@ impl EditorElement {
                         [cursor_position.row().minus(visible_display_row_range.start) as usize];
                     let cursor_column = cursor_position.column() as usize;
 
-                    let cursor_character_x = cursor_row_layout.x_for_index(cursor_column)
-                        + cursor_row_layout
-                            .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
-                    let cursor_next_x = cursor_row_layout.x_for_index(cursor_column + 1)
-                        + cursor_row_layout
-                            .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
+                    let alignment_offset = cursor_row_layout
+                        .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
+                    let (cursor_x, next_cursor_x) = match selection.goal {
+                        SelectionGoal::VisualPosition { x, .. } => {
+                            let cursor_x = px(x as f32);
+                            // A visual caret stop can sit inside a bidi run where the
+                            // logical next byte is on the opposite side of the line.
+                            // Use the shaped glyph's actual visual width instead of an
+                            // em-sized estimate; the LTR path below remains unchanged.
+                            let glyph_width = cursor_row_layout
+                                .x_ranges_for_index_range(
+                                    cursor_column..cursor_column.saturating_add(1),
+                                )
+                                .into_iter()
+                                .map(|range| range.end - range.start)
+                                .max()
+                                .unwrap_or(em_advance);
+                            (cursor_x, cursor_x + glyph_width)
+                        }
+                        _ => (
+                            cursor_row_layout.x_for_index(cursor_column),
+                            cursor_row_layout.x_for_index(cursor_column + 1),
+                        ),
+                    };
+                    let cursor_character_x = cursor_x + alignment_offset;
+                    let cursor_next_x = next_cursor_x + alignment_offset;
                     let mut cell_width = cursor_next_x - cursor_character_x;
                     if cell_width == Pixels::ZERO {
                         cell_width = em_advance;
@@ -6652,6 +6675,70 @@ impl EditorElement {
                     ..cmp::min(range.end.row().next_row(), end_row)
             };
 
+            let contains_rtl = row_range.clone().iter_rows().any(|row| {
+                layout.position_map.line_layouts[row.minus(start_row) as usize].has_rtl()
+            });
+            if contains_rtl {
+                // A logical selection can occupy multiple disjoint visual stretches in a
+                // bidirectional line. Paint each stretch independently instead of drawing
+                // one rectangle between the two logical caret positions.
+                for row in row_range.iter_rows() {
+                    let line_layout =
+                        &layout.position_map.line_layouts[row.minus(start_row) as usize];
+                    let start_column = if row == range.start.row() {
+                        range.start.column() as usize
+                    } else {
+                        0
+                    };
+                    let end_column = if row == range.end.row() {
+                        range.end.column() as usize
+                    } else {
+                        line_layout.len
+                    };
+                    if start_column >= end_column {
+                        continue;
+                    }
+                    let alignment_offset =
+                        line_layout.alignment_offset(layout.text_align, layout.content_width);
+                    let row_y = layout.content_origin.y
+                        + Pixels::from(
+                            (row.as_f64() - layout.position_map.scroll_position.y)
+                                * ScrollOffset::from(layout.position_map.line_height),
+                        );
+                    for stretch in line_layout.x_ranges_for_index_range(start_column..end_column) {
+                        // Each visual stretch can be only part of one connected RTL word.
+                        // Rounding every stretch independently exposes the unpainted corners
+                        // between adjacent glyphs and makes selected Persian letters look
+                        // detached. Keep RTL selection fills square; LTR keeps its existing
+                        // rounded-corner path below.
+                        let highlighted_range = HighlightedRange {
+                            color,
+                            line_height: layout.position_map.line_height,
+                            corner_radius: Pixels::ZERO,
+                            start_y: row_y,
+                            lines: vec![HighlightedRangeLine {
+                                start_x: layout.content_origin.x
+                                    + Pixels::from(
+                                        ScrollPixelOffset::from(stretch.start + alignment_offset)
+                                            - layout.position_map.scroll_pixel_position.x,
+                                    ),
+                                end_x: layout.content_origin.x
+                                    + Pixels::from(
+                                        ScrollPixelOffset::from(stretch.end + alignment_offset)
+                                            - layout.position_map.scroll_pixel_position.x,
+                                    ),
+                            }],
+                        };
+                        highlighted_range.paint(
+                            fill,
+                            layout.position_map.text_hitbox.bounds,
+                            window,
+                        );
+                    }
+                }
+                return;
+            }
+
             let highlighted_range = HighlightedRange {
                 color,
                 line_height: layout.position_map.line_height,
@@ -7058,6 +7145,7 @@ impl EditorElement {
                         let selection_layout = SelectionLayout {
                             id: 0,
                             head: start,
+                            goal: SelectionGoal::None,
                             range: start..end,
                             cursor_shape: CursorShape::Bar,
                             is_newest: false,
@@ -8439,6 +8527,105 @@ impl LineWithInvisibles {
         }
 
         fragment_start_x
+    }
+
+    /// Whether any text fragment in this display row contains right-to-left glyph runs.
+    pub fn has_rtl(&self) -> bool {
+        self.fragments.iter().any(|fragment| match fragment {
+            LineFragment::Text(shaped_line) => shaped_line.has_rtl(),
+            LineFragment::Element { .. } => false,
+        })
+    }
+
+    /// Returns the visual x ranges occupied by a logical byte range across text and inline elements.
+    pub fn x_ranges_for_index_range(&self, range: Range<usize>) -> Vec<Range<Pixels>> {
+        let mut ranges = Vec::new();
+        let mut fragment_start_x = Pixels::ZERO;
+        let mut fragment_start_index = 0;
+
+        for fragment in &self.fragments {
+            match fragment {
+                LineFragment::Text(shaped_line) => {
+                    let fragment_end_index = fragment_start_index + shaped_line.len;
+                    let start = range.start.max(fragment_start_index);
+                    let end = range.end.min(fragment_end_index);
+                    if start < end {
+                        ranges.extend(
+                            shaped_line
+                                .x_ranges_for_index_range(
+                                    (start - fragment_start_index)..(end - fragment_start_index),
+                                )
+                                .into_iter()
+                                .map(|stretch| {
+                                    (fragment_start_x + stretch.start)..(fragment_start_x + stretch.end)
+                                }),
+                        );
+                    }
+                    fragment_start_x += shaped_line.width;
+                    fragment_start_index = fragment_end_index;
+                }
+                LineFragment::Element { len, size, .. } => {
+                    let fragment_end_index = fragment_start_index + len;
+                    if range.start < fragment_end_index && fragment_start_index < range.end {
+                        ranges.push(fragment_start_x..(fragment_start_x + size.width));
+                    }
+                    fragment_start_x += size.width;
+                    fragment_start_index = fragment_end_index;
+                }
+            }
+        }
+
+        ranges.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(Ordering::Equal));
+        let mut merged: Vec<Range<Pixels>> = Vec::with_capacity(ranges.len());
+        for range in ranges {
+            match merged.last_mut() {
+                Some(last) if range.start <= last.end + px(0.5) => {
+                    last.end = last.end.max(range.end);
+                }
+                _ => merged.push(range),
+            }
+        }
+        merged
+    }
+
+    /// Returns the closest caret boundary for pointer hit-testing.
+    ///
+    /// Bidi rows use nearest visual caret geometry to avoid oscillating between
+    /// adjacent logical boundaries while the pointer is dragged. LTR rows keep
+    /// the existing hit-testing path unchanged.
+    pub fn closest_index_for_x(&self, x: Pixels) -> usize {
+        let mut fragment_start_x = Pixels::ZERO;
+        let mut fragment_start_index = 0;
+
+        for fragment in &self.fragments {
+            match fragment {
+                LineFragment::Text(shaped_line) => {
+                    let fragment_end_x = fragment_start_x + shaped_line.width;
+                    if x < fragment_end_x {
+                        let local_x = x - fragment_start_x;
+                        let index = if shaped_line.has_rtl() {
+                            shaped_line.closest_index_for_x(local_x)
+                        } else {
+                            shaped_line.index_for_x(local_x).unwrap_or(shaped_line.len)
+                        };
+                        return fragment_start_index + index;
+                    }
+                    fragment_start_x = fragment_end_x;
+                    fragment_start_index += shaped_line.len;
+                }
+                LineFragment::Element { len, size, .. } => {
+                    let fragment_end_x = fragment_start_x + size.width;
+                    if x < fragment_end_x {
+                        return fragment_start_index
+                            + if x - fragment_start_x < size.width / 2.0 { 0 } else { *len };
+                    }
+                    fragment_start_index += len;
+                    fragment_start_x = fragment_end_x;
+                }
+            }
+        }
+
+        fragment_start_index
     }
 
     pub fn index_for_x(&self, x: Pixels) -> Option<usize> {
@@ -11031,7 +11218,11 @@ impl PositionMap {
         {
             let alignment_offset = line.alignment_offset(self.text_align, self.content_width);
             let x_relative_to_text = x - alignment_offset;
-            if let Some(ix) = line.index_for_x(x_relative_to_text) {
+            if let Some(ix) = if line.has_rtl() {
+                Some(line.closest_index_for_x(x_relative_to_text))
+            } else {
+                line.index_for_x(x_relative_to_text)
+            } {
                 (ix as u32, px(0.))
             } else {
                 (line.len as u32, px(0.).max(x_relative_to_text - line.width))
@@ -11079,7 +11270,11 @@ impl PositionMap {
         let alignment_offset = line.alignment_offset(self.text_align, self.content_width);
         let x_relative_to_text = x - alignment_offset;
         let (column, x_overshoot_after_line_end) =
-            if let Some(ix) = line.index_for_x(x_relative_to_text) {
+            if let Some(ix) = if line.has_rtl() {
+                Some(line.closest_index_for_x(x_relative_to_text))
+            } else {
+                line.index_for_x(x_relative_to_text)
+            } {
                 (ix as u32, px(0.))
             } else {
                 (line.len as u32, px(0.).max(x_relative_to_text - line.width))
@@ -14204,6 +14399,7 @@ mod tests {
 
             let spanning_selection = SelectionLayout {
                 id: 0,
+                goal: SelectionGoal::None,
                 head: DisplayPoint::new(DisplayRow(3), 7),
                 cursor_shape: CursorShape::Bar,
                 is_newest: true,
@@ -14254,6 +14450,7 @@ mod tests {
 
             let selection = SelectionLayout {
                 id: 0,
+                goal: SelectionGoal::None,
                 head: DisplayPoint::new(DisplayRow(2), 0),
                 cursor_shape: CursorShape::Bar,
                 is_newest: true,

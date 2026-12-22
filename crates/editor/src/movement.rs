@@ -61,6 +61,68 @@ pub fn saturating_left(map: &DisplaySnapshot, mut point: DisplayPoint) -> Displa
     map.clip_point(point, Bias::Left)
 }
 
+/// Move one caret stop to the left in visual order when the current line
+/// contains bidirectional text. Other lines retain the normal logical movement.
+pub fn visual_left(
+    map: &DisplaySnapshot,
+    point: DisplayPoint,
+    goal: SelectionGoal,
+    text_layout_details: &TextLayoutDetails,
+) -> (DisplayPoint, SelectionGoal) {
+    let ordinal = match goal {
+        SelectionGoal::VisualPosition { ordinal, .. } => Some(ordinal),
+        _ => None,
+    };
+    if let Some((column, x, ordinal)) = map.visual_neighbor_for_x(
+        point.row(),
+        point.column(),
+        ordinal,
+        false,
+        text_layout_details,
+    ) {
+        (
+            map.clip_point(DisplayPoint::new(point.row(), column), Bias::Left),
+            SelectionGoal::VisualPosition {
+                x: f64::from(f32::from(x)),
+                ordinal,
+            },
+        )
+    } else {
+        (left(map, point), SelectionGoal::None)
+    }
+}
+
+/// Move one caret stop to the right in visual order when the current line
+/// contains bidirectional text. Other lines retain the normal logical movement.
+pub fn visual_right(
+    map: &DisplaySnapshot,
+    point: DisplayPoint,
+    goal: SelectionGoal,
+    text_layout_details: &TextLayoutDetails,
+) -> (DisplayPoint, SelectionGoal) {
+    let ordinal = match goal {
+        SelectionGoal::VisualPosition { ordinal, .. } => Some(ordinal),
+        _ => None,
+    };
+    if let Some((column, x, ordinal)) = map.visual_neighbor_for_x(
+        point.row(),
+        point.column(),
+        ordinal,
+        true,
+        text_layout_details,
+    ) {
+        (
+            map.clip_point(DisplayPoint::new(point.row(), column), Bias::Right),
+            SelectionGoal::VisualPosition {
+                x: f64::from(f32::from(x)),
+                ordinal,
+            },
+        )
+    } else {
+        (right(map, point), SelectionGoal::None)
+    }
+}
+
 /// Returns a column to the right of the current point, wrapping
 /// to the next line if that point is at the end of line.
 pub fn right(map: &DisplaySnapshot, mut point: DisplayPoint) -> DisplayPoint {
@@ -126,6 +188,7 @@ pub(crate) fn up_by_rows(
 ) -> (DisplayPoint, SelectionGoal) {
     let goal_x = match goal {
         SelectionGoal::HorizontalPosition(x) => x.into(),
+        SelectionGoal::VisualPosition { x, .. } => (x as f32).into(),
         SelectionGoal::WrappedHorizontalPosition((_, x)) => x.into(),
         SelectionGoal::HorizontalRange { end, .. } => end.into(),
         _ => map.x_for_display_point(start, text_layout_details),

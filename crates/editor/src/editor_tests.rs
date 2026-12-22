@@ -2896,6 +2896,46 @@ fn test_move_cursor_multibyte(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
+fn test_horizontal_arrow_keys_follow_visual_order_in_bidi_text(cx: &mut TestAppContext) {
+    init_test(cx, |_| {});
+
+    let text = "<p>salam به دنیا از طرف man</p>";
+    let editor = cx.add_window(|window, cx| {
+        let buffer = MultiBuffer::build_simple(text, cx);
+        build_editor(buffer, window, cx)
+    });
+
+    _ = editor.update(cx, |editor, window, cx| {
+        editor.change_selections(SelectionEffects::no_scroll(), window, cx, |s| {
+            s.select_display_ranges([empty_range(0, text.len())]);
+        });
+
+        let map = editor.display_snapshot(cx);
+        let text_layout_details = editor.text_layout_details(window, cx);
+        let mut expected_point = DisplayPoint::new(DisplayRow(0), text.len() as u32);
+        let mut expected_goal = SelectionGoal::None;
+
+        // Verify that the actual MoveLeft action follows every visual caret
+        // stop, including the two distinct positions at bidi run boundaries.
+        for _ in 0..16 {
+            let (next_point, next_goal) = movement::visual_left(
+                &map,
+                expected_point,
+                expected_goal,
+                &text_layout_details,
+            );
+            editor.move_left(&MoveLeft, window, cx);
+            let current_map = editor.display_snapshot(cx);
+            let selection = editor.selections.newest::<Point>(&current_map);
+            assert_eq!(selection.head().to_display_point(&current_map), next_point);
+            assert_eq!(selection.goal, next_goal);
+            expected_point = next_point;
+            expected_goal = next_goal;
+        }
+    });
+}
+
+#[gpui::test]
 fn test_move_cursor_different_line_lengths(cx: &mut TestAppContext) {
     init_test(cx, |_| {});
 
