@@ -188,6 +188,7 @@ pub(crate) fn up_by_rows(
 ) -> (DisplayPoint, SelectionGoal) {
     let goal_x = match goal {
         SelectionGoal::HorizontalPosition(x) => x.into(),
+        SelectionGoal::VisualPosition { x, .. } => (x as f32).into(),
         SelectionGoal::WrappedHorizontalPosition((_, x)) => x.into(),
         SelectionGoal::HorizontalRange { end, .. } => end.into(),
         _ => map.x_for_display_point(start, text_layout_details),
