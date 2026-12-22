@@ -144,6 +144,7 @@ impl LineNumberStyle {
 struct SelectionLayout {
     id: usize,
     head: DisplayPoint,
+    goal: SelectionGoal,
     cursor_shape: CursorShape,
     is_newest: bool,
     is_local: bool,
@@ -277,6 +278,7 @@ impl SelectionLayout {
         user_name: Option<SharedString>,
     ) -> Self {
         let id = selection.id;
+        let goal = selection.goal;
         let buffer_snapshot = map.buffer_snapshot();
         let point_selection = selection.map(|p| p.to_point(buffer_snapshot));
         let display_selection = point_selection.map(|p| p.to_display_point(map));
@@ -332,6 +334,7 @@ impl SelectionLayout {
         Self {
             id,
             head,
+            goal,
             cursor_shape,
             is_newest,
             is_local,
@@ -1238,12 +1241,23 @@ impl EditorElement {
                         [cursor_position.row().minus(visible_display_row_range.start) as usize];
                     let cursor_column = cursor_position.column() as usize;
 
-                    let cursor_character_x = cursor_row_layout.x_for_index(cursor_column)
-                        + cursor_row_layout
-                            .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
-                    let cursor_next_x = cursor_row_layout.x_for_index(cursor_column + 1)
-                        + cursor_row_layout
-                            .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
+                    let alignment_offset = cursor_row_layout
+                        .alignment_offset(self.style.text.text_align, text_hitbox.size.width);
+                    let (cursor_x, next_cursor_x) = match selection.goal {
+                        SelectionGoal::VisualPosition { x, ordinal } => {
+                            let cursor_x = px(x as f32);
+                            let next_x = cursor_row_layout
+                                .visual_neighbor(cursor_column, Some(ordinal), true)
+                                .map_or(cursor_x, |(_, next_x, _)| next_x);
+                            (cursor_x, next_x)
+                        }
+                        _ => (
+                            cursor_row_layout.x_for_index(cursor_column),
+                            cursor_row_layout.x_for_index(cursor_column + 1),
+                        ),
+                    };
+                    let cursor_character_x = cursor_x + alignment_offset;
+                    let cursor_next_x = next_cursor_x + alignment_offset;
                     let mut cell_width = cursor_next_x - cursor_character_x;
                     if cell_width == Pixels::ZERO {
                         cell_width = em_advance;
