@@ -2926,8 +2926,8 @@ fn test_horizontal_arrow_keys_follow_visual_order_in_bidi_text(cx: &mut TestAppC
             );
             editor.move_left(&MoveLeft, window, cx);
             let current_map = editor.display_snapshot(cx);
-            let selection = editor.selections.newest::<DisplayPoint>(&current_map);
-            assert_eq!(selection.head(), next_point);
+            let selection = editor.selections.newest::<Point>(&current_map);
+            assert_eq!(selection.head().to_display_point(&current_map), next_point);
             assert_eq!(selection.goal, next_goal);
             expected_point = next_point;
             expected_goal = next_goal;
