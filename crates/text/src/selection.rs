@@ -7,6 +7,10 @@ pub enum SelectionGoal {
     #[default]
     None,
     HorizontalPosition(f64),
+    VisualPosition {
+        x: f64,
+        ordinal: usize,
+    },
     HorizontalRange {
         start: f64,
         end: f64,
